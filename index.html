@@ -4,8 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>プロフィールクイズ得点集計</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
+/* Layout: input view = grid (6 tables x questions) of tappable cells filling the screen + bottom pad (tabs, A/B/C, ←↑↓→); ranking view = ranked list */
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
 <style>
 /* Layout: sticky header with tabs; input view = grid (6 tables x questions) of tappable cells + bottom A/B/C pad; ranking view = ranked list */
@@ -23,47 +26,44 @@
   --bg: #0f1e1d; --surface: #172b29; --surface-2: #1d3533; --ink: #e2f1ee; --muted: #94b1ad;
   --line: #2a4643; --teal: #4fc0b6; --on-teal: #0b1a19; --gold: #d8bb7c; --on-gold: #2a1f08;
   --ok: #67c995; --ok-bg: #173a2a; --ng: #ef8178; --ng-bg: #3e1f1c; --focus: #f0c158; --sel-bg: #3a3420; color-scheme: dark }
+/* Full-screen layout (iPad mini): body is a 100dvh column; main fills the rest above the bottom pad; the table is fixed-layout at 100% width and fit() sizes rows to the height */
 * { box-sizing: border-box; }
-html, body { margin: 0; }
-body { background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 16px; font-weight: 500; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
-body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--surface); }
+html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
+body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
+  background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 16px; font-weight: 500; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
 [hidden] { display: none !important; }
 button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
 button:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
-.wrap { max-width: 1400px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
-header { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--surface); border-bottom: 1px solid var(--line); }
-.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding-block: 12px 8px; }
-h1 { margin: 0; font-size: 1.25rem; font-weight: 900; letter-spacing: .02em; text-wrap: balance; flex: 1 1 auto; }
-.status { font-size: .8rem; padding: 4px 10px; border-radius: 999px; background: var(--surface-2); color: var(--ok); border: 1px solid var(--line); }
-.tabs { display: flex; gap: 6px; padding-bottom: 10px; }
-.tab { border: 0; background: transparent; padding: 8px 18px; border-radius: 999px; font-weight: 700; color: var(--muted); }
+.status { font-size: .7rem; padding: 0 6px; color: var(--ok); }
+.status.fail { color: var(--ng); font-weight: 700; }
+.tabs { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); }
+.tab { border: 0; background: transparent; padding: 6px 14px; border-radius: 999px; font-weight: 700; color: var(--muted); }
 .tab[aria-selected="true"] { background: var(--teal); color: var(--on-teal); }
-main { padding-block: 16px 48px; }
-main.with-pad { padding-bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }
-.view { display: grid; gap: 14px; }
+main { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 8px; }
+.view { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+#view-rank { overflow-y: auto; }
 .help { margin: 0; color: var(--muted); font-size: .9rem; line-height: 1.7; }
-.help b { color: var(--ink); }
-.grid-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
-table { border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; min-width: 100%; }
+.grid-wrap { flex: 1 1 auto; min-height: 0; overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+table { border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; width: 100%; table-layout: fixed; }
 th, td { border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); text-align: center; padding: 0; }
 tr > :last-child { border-right: 0; }
-tfoot tr:last-child > * { border-bottom: 0; }
-thead th { background: var(--surface-2); font-size: .92rem; font-weight: 900; padding: 8px 4px; color: var(--ink); white-space: nowrap; vertical-align: top; }
-thead th .n { display: block; }
+tbody tr:last-child > * { border-bottom: 0; }
+thead th { background: var(--surface-2); font-size: .88rem; font-weight: 900; padding: 6px 2px; color: var(--ink); white-space: nowrap; vertical-align: top; overflow: hidden; }
+thead th .n { display: block; } thead th .n i { font-style: normal; }
 thead th .c { display: block; margin-top: 4px; color: var(--muted); font-size: .66rem; font-weight: 700; line-height: 1.35; white-space: normal; }
 thead th.cur .c { color: var(--on-gold); }
 thead th.sub { color: var(--muted); font-size: .75rem; font-weight: 700; }
 thead th.cur { background: var(--gold); color: var(--on-gold); }
-.qcol { position: sticky; left: 0; z-index: 1; background: var(--surface); text-align: left; padding: 6px 10px; white-space: nowrap; }
+.qcol { position: sticky; left: 0; z-index: 1; width: 96px; background: var(--surface); text-align: left; padding: 4px 8px; white-space: nowrap; overflow: hidden; }
 thead .qcol { background: var(--surface-2); z-index: 2; }
 .qcol .n { font-weight: 900; font-size: .95rem; }
 .qcol.cur { background: var(--gold); color: var(--on-gold); }
-.sumcol, .rankcol { position: sticky; z-index: 1; background: var(--surface-2); min-width: 64px; }
-.rankcol { right: 0; width: 64px; } .sumcol { right: 64px; border-left: 1px solid var(--line); }
+.sumcol, .rankcol { position: sticky; z-index: 1; background: var(--surface-2); width: 62px; }
+.rankcol { right: 0; } .sumcol { right: 62px; border-left: 1px solid var(--line); }
 thead .sumcol, thead .rankcol { z-index: 2; }
 .pt { font-size: .78rem; font-weight: 700; color: var(--on-gold); background: var(--gold); border-radius: 999px; padding: 1px 7px; display: inline-block; }
-.keycell { color: var(--teal); font-weight: 900; font-size: 1rem; padding: 0 6px; background: var(--surface-2); }
-.cell { width: 100%; min-width: 58px; height: 52px; border: 0; background: transparent; font-weight: 900; font-size: 1.25rem; border-radius: 0; display: block; }
+.keycell { color: var(--teal); font-weight: 900; font-size: 1rem; padding: 4px 0; background: var(--surface-2); }
+.cell { width: 100%; height: var(--cellh, 52px); border: 0; background: transparent; font-weight: 900; font-size: 1.4rem; border-radius: 0; display: block; padding: 0; }
 td.ok { background: var(--ok-bg); } td.ok .cell { color: var(--ok); }
 td.ng { background: var(--ng-bg); } td.ng .cell { color: var(--ng); }
 td.sel { box-shadow: inset 0 0 0 3px var(--focus); }
@@ -82,16 +82,20 @@ tbody .sumcol, tbody .rankcol { padding: 4px; font-weight: 900; }
 .danger { border-color: var(--ng); color: var(--ng); }
 .danger-fill { background: var(--ng); border-color: var(--ng); color: var(--surface); }
 /* bottom answer pad */
-.pad { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -6px 20px rgba(0,0,0,.08);
-  padding: 10px max(16px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
-.pad-in { max-width: 1400px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
-.where { flex: 1 1 140px; min-width: 0; }
-.where b { display: block; font-size: 1.15rem; font-weight: 900; }
-.where span { font-size: .82rem; color: var(--muted); }
-.keys { display: flex; gap: 10px; flex-wrap: wrap; }
-.k { min-width: 84px; height: 64px; border-radius: 14px; border: 0; background: var(--teal); color: var(--on-teal); font-size: 1.8rem; font-weight: 900; }
+.pad { flex: 0 0 auto; background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -6px 20px rgba(0,0,0,.08);
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px)); }
+.pad-in { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.nav { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.where { flex: 1 1 120px; min-width: 0; }
+.where b { display: block; font-size: 1.1rem; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.where span { font-size: .78rem; color: var(--muted); }
+body.mode-rank .where, body.mode-rank .keys { display: none; }
+.keys { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.k { min-width: 76px; height: 60px; border-radius: 14px; border: 0; background: var(--teal); color: var(--on-teal); font-size: 1.8rem; font-weight: 900; }
 .k:active { transform: scale(.96); }
-.k.sub { min-width: 64px; background: var(--surface-2); color: var(--ink); border: 1px solid var(--line); font-size: .95rem; font-weight: 700; }
+.k.sub { min-width: 56px; background: var(--surface-2); color: var(--ink); border: 1px solid var(--line); font-size: .95rem; font-weight: 700; }
+.k.arrow { min-width: 56px; font-size: 1.5rem; font-weight: 900; }
+.arrows { display: flex; gap: 6px; margin-left: 4px; }
 .rank-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .rank { display: grid; grid-template-columns: 3.2em minmax(0, 1fr) auto; align-items: center; gap: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px 16px; }
 .rank .no { font-size: 1.6rem; font-weight: 900; text-align: center; font-variant-numeric: tabular-nums; }
@@ -102,37 +106,24 @@ tbody .sumcol, tbody .rankcol { padding: 4px; font-weight: 900; }
 .rank .sc small { font-size: .9rem; color: var(--muted); }
 .badge { display: inline-block; margin-left: 6px; font-size: .75rem; padding: 2px 8px; border-radius: 999px; background: var(--ng-bg); color: var(--ng); font-weight: 700; vertical-align: middle; }
 .empty { color: var(--muted); font-size: .9rem; }
-@media (max-width: 560px) { .k { min-width: 64px; height: 56px; } .k.sub { min-width: 52px; } }
+@media (max-width: 900px) { /* portrait: drop category text from headers (shown in the pad), narrower name column */
+  thead th .c, thead th .n i { display: none; } thead th .n { font-size: 1rem; } .pt { padding: 1px 3px; font-size: .7rem; } .qcol { width: 82px; padding-inline: 6px; } .qcol .n { font-size: .85rem; }
+  .sumcol, .rankcol { width: 54px; } .sumcol { right: 54px; } .cell { font-size: 1.15rem; }
+  .k { min-width: 64px; height: 56px; } .k.sub, .k.arrow { min-width: 50px; } }
 @media (prefers-reduced-motion: no-preference) { .tab { transition: background-color .12s, color .12s; } .k { transition: transform .06s; } }
 </style>
 </head>
 <body>
-<header>
-  <div class="wrap">
-    <div class="bar">
-      <h1>プロフィールクイズ 得点集計</h1>
-      <span class="status" id="status">このiPadに保存されます</span>
-    </div>
-    <div class="tabs" role="tablist">
-      <button class="tab" id="tab-input" role="tab" aria-selected="true">回答入力</button>
-      <button class="tab" id="tab-rank" role="tab" aria-selected="false">順位</button>
-    </div>
-  </div>
-</header>
-
-<main class="wrap with-pad" id="main">
+<main id="main">
   <section class="view" id="view-input">
-    <p class="help">表のマスをタップしてから、下の <b>A・B・C</b> ボタンを押してください。押すと自動で次のテーブルへ進むので、1問分（6テーブル）を続けて入力できます。</p>
-    <div class="grid-wrap"><table id="grid"></table></div>
-    <div class="tools">
-      <label><input type="checkbox" id="showkey" checked> 正解の列と○×の色を表示</label>
-    </div>
+    <div class="grid-wrap" id="gridwrap"><table id="grid"></table></div>
   </section>
 
   <section class="view" id="view-rank" hidden>
     <p class="help">回答を1問以上入力したテーブルだけを順位に入れます。1〜3位で同点のときは、代表者のじゃんけんで決めてください。</p>
     <ol class="rank-list" id="ranks"></ol>
     <div class="tools">
+      <label><input type="checkbox" id="showkey" checked> 入力表に正解の行と○×の色を表示</label>
       <button class="ghost danger" id="reset-all">全テーブルの回答を消す</button>
       <span id="reset-confirm" hidden>全部消します。元に戻せません。
         <button class="ghost danger-fill" id="reset-yes">全部消す</button>
@@ -143,14 +134,25 @@ tbody .sumcol, tbody .rankcol { padding: 4px; font-weight: 900; }
 
 <div class="pad" id="pad">
   <div class="pad-in">
+    <div class="nav">
+      <div class="tabs" role="tablist">
+        <button class="tab" id="tab-input" role="tab" aria-selected="true">回答入力</button>
+        <button class="tab" id="tab-rank" role="tab" aria-selected="false">順位</button>
+      </div>
+      <span class="status" id="status">このiPadに保存されます</span>
+    </div>
     <div class="where"><b id="where-table"></b><span id="where-q"></span></div>
     <div class="keys">
       <button class="k" data-v="A">A</button>
       <button class="k" data-v="B">B</button>
       <button class="k" data-v="C">C</button>
       <button class="k sub" id="k-clear">消す</button>
-      <button class="k sub" id="k-up">↑ 前</button>
-      <button class="k sub" id="k-down">↓ 次</button>
+      <div class="arrows">
+        <button class="k sub arrow" id="k-left" aria-label="前の問題">←</button>
+        <button class="k sub arrow" id="k-up" aria-label="上のテーブル">↑</button>
+        <button class="k sub arrow" id="k-down" aria-label="下のテーブル">↓</button>
+        <button class="k sub arrow" id="k-right" aria-label="次の問題">→</button>
+      </div>
     </div>
   </div>
 </div>
@@ -188,18 +190,22 @@ function ranking() {
   list.forEach(r => { r.rank = 1 + list.filter(x => x.s > r.s).length; r.tied = list.filter(x => x.s === r.s).length > 1; });
   return list.sort((a, b) => b.s - a.s);
 }
-function save() { $("status").textContent = ls.set(KEY, answers) ? "このiPadに保存しました" : "保存できませんでした（プライベートブラウズでは保存されません）"; }
+function save() {
+  const ok = ls.set(KEY, answers);
+  $("status").textContent = ok ? "このiPadに保存しました" : "保存できませんでした（プライベートブラウズでは保存されません）";
+  $("status").classList.toggle("fail", !ok);
+}
 
 /* ---------- grid (rows = tables, columns = questions) ---------- */
 const cells = [];
 function build() {
   const head = document.createElement("thead");
   head.innerHTML = `<tr><th class="qcol sub">テーブル</th>` +
-    Q.map(([cat, pts], i) => `<th id="h-${i}"><span class="n">第${i + 1}問</span><span class="pt">${pts}点</span><span class="c">${cat.replace("｜", "<br>")}</span></th>`).join("") +
+    Q.map(([cat, pts], i) => `<th id="h-${i}"><span class="n"><i>第</i>${i + 1}<i>問</i></span><span class="pt">${pts}点</span><span class="c">${cat.replace("｜", "<br>")}</span></th>`).join("") +
     `<th class="sumcol sub">合計<span class="cnt">/${MAX}点</span></th><th class="rankcol sub">順位</th></tr>`;
   const body = document.createElement("tbody");
   const keyrow = document.createElement("tr");
-  keyrow.className = "keyrow keycol";
+  keyrow.className = "keyrow keycol"; keyrow.id = "keyrow";
   keyrow.innerHTML = `<th class="qcol" scope="row"><span class="n">正解</span></th>` +
     Q.map(q => `<td class="keycell">${q[2]}</td>`).join("") + `<td class="sumcol"></td><td class="rankcol"></td>`;
   body.append(keyrow);
@@ -241,7 +247,13 @@ function paint() {
   });
   $("where-table").textContent = `第${cur.i + 1}問　${TABLES[cur.t]}`;
   $("where-q").textContent = `${Q[cur.i][0]}（${Q[cur.i][1]}点）　いまの回答：${answers[cur.t][cur.i] || "未入力"}`;
-  if (view === "rank") paintRanks();
+  if (view === "rank") paintRanks(); else fit();
+}
+function fit() {   // stretch the 6 table rows to fill the space between the header row and the pad
+  const wrap = $("gridwrap"); if (!wrap.clientHeight) return;
+  const fixed = $("grid").tHead.offsetHeight + $("keyrow").offsetHeight + T;   // T = 1px row borders
+  const h = Math.floor((wrap.clientHeight - 2 - fixed) / T);
+  document.documentElement.style.setProperty("--cellh", Math.max(40, Math.min(h, 220)) + "px");
 }
 function paintRanks() {
   const list = ranking(), ol = $("ranks"); ol.innerHTML = "";
@@ -261,6 +273,11 @@ function move(d) {   // next table within the same question, then the next quest
   cur = { t, i }; paint();
   cells[t][i].scrollIntoView({ block: "nearest", inline: "nearest" });
 }
+function moveQ(d) {   // previous / next question for the same table
+  const i = cur.i + d; if (i < 0 || i >= N) return;
+  cur = { t: cur.t, i }; paint();
+  cells[cur.t][i].scrollIntoView({ block: "nearest", inline: "nearest" });
+}
 function pick(v) { answers[cur.t][cur.i] = v; save(); move(1); }
 
 /* ---------- controls ---------- */
@@ -268,20 +285,22 @@ document.querySelectorAll(".k[data-v]").forEach(b => b.onclick = () => pick(b.da
 $("k-clear").onclick = () => { answers[cur.t][cur.i] = ""; save(); paint(); };
 $("k-up").onclick = () => move(-1);
 $("k-down").onclick = () => move(1);
+$("k-left").onclick = () => moveQ(-1);
+$("k-right").onclick = () => moveQ(1);
 document.addEventListener("keydown", e => {   // optional hardware keyboard
   if (view !== "input" || e.metaKey || e.ctrlKey || e.altKey) return;
   const k = ({ "1": "A", "2": "B", "3": "C" })[e.key] || e.key.toUpperCase();   // 1/2/3 also enter A/B/C
   if (["A","B","C"].includes(k)) { e.preventDefault(); pick(k); }
   else if (k === "ARROWDOWN" || k === "ENTER") { e.preventDefault(); move(1); }
   else if (k === "ARROWUP") { e.preventDefault(); move(-1); }
-  else if (k === "ARROWRIGHT" && cur.i < N - 1) { e.preventDefault(); cur.i += 1; paint(); }
-  else if (k === "ARROWLEFT" && cur.i > 0) { e.preventDefault(); cur.i -= 1; paint(); }
+  else if (k === "ARROWRIGHT") { e.preventDefault(); moveQ(1); }
+  else if (k === "ARROWLEFT") { e.preventDefault(); moveQ(-1); }
   else if (k === "BACKSPACE" || k === "DELETE") { e.preventDefault(); answers[cur.t][cur.i] = ""; save(); paint(); }
 });
 function show(v) {
   view = v;
   $("view-input").hidden = v !== "input"; $("view-rank").hidden = v !== "rank";
-  $("pad").hidden = v !== "input"; $("main").classList.toggle("with-pad", v === "input");
+  document.body.classList.toggle("mode-rank", v === "rank");
   $("tab-input").setAttribute("aria-selected", v === "input"); $("tab-rank").setAttribute("aria-selected", v === "rank");
   hideReset(); paint();
 }
@@ -295,6 +314,8 @@ $("reset-yes").onclick = () => { answers = TABLES.map(() => Array(N).fill("")); 
 
 build();
 paint();
+addEventListener("resize", fit);
+if (document.fonts) document.fonts.ready.then(fit);
 </script>
 </body>
 </html>
